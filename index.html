@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assistenza Genesys - POC Teams</title>
+  <style>
+    body { font-family: "Segoe UI", Arial, sans-serif; margin: 0; padding: 24px; background: #f5f5f5; color: #242424; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { margin: 4px 0; font-size: 14px; }
+    #stato { margin-top: 16px; font-size: 12px; color: #616161; }
+  </style>
+  <!-- SDK JavaScript di Microsoft Teams: serve solo a leggere il contesto quando la pagina e' aperta dentro Teams -->
+  <script src="https://res.cdn.office.net/teams-js/2.34.0/js/MicrosoftTeams.min.js" crossorigin="anonymous"></script>
+  <!-- Genesys Cloud Messenger: deployment Test_Maz_Web_Message (org di laboratorio, prod-euw1) -->
+  <script type="text/javascript" charset="utf-8">
+    (function (g, e, n, es, ys) {
+      g['_genesysJs'] = e;
+      g[e] = g[e] || function () { (g[e].q = g[e].q || []).push(arguments); };
+      g[e].t = 1 * new Date();
+      g[e].c = es;
+      ys = document.createElement('script'); ys.async = 1; ys.src = n; ys.charset = 'utf-8'; document.head.appendChild(ys);
+    })(window, 'Genesys', 'https://apps.mypurecloud.ie/genesys-bootstrap/genesys.min.js', {
+      environment: 'prod-euw1',
+      deploymentId: 'bf36fccd-3d46-4fbb-be78-c2233167ae1e'
+    });
+  </script>
+</head>
+<body>
+  <h1>Assistenza</h1>
+  <p>Scrivi nella finestra di chat: ti risponde l'assistente virtuale e, se serve, un operatore.</p>
+  <div id="stato">Avvio...</div>
+  <script>
+    // POC: legge nome e UPN dell'utente dal contesto di Teams (dato dichiarato dal client, NON verificato)
+    // e li passa a Genesys come attributi personalizzati della conversazione.
+    var stato = document.getElementById('stato');
+    var utente = { teamsDisplayName: '', teamsUpn: '', teamsUserId: '', teamsTenantId: '', canale: 'web' };
+
+    function leggiTeams() {
+      if (!window.microsoftTeams || !microsoftTeams.app) return Promise.resolve(false);
+      var timeout = new Promise(function (r) { setTimeout(function () { r(false); }, 3000); });
+      var init = microsoftTeams.app.initialize().then(function () { return microsoftTeams.app.getContext(); }).then(function (ctx) {
+        var u = (ctx && ctx.user) || {};
+        utente.teamsDisplayName = u.displayName || '';
+        utente.teamsUpn = u.userPrincipalName || u.loginHint || '';
+        utente.teamsUserId = u.id || '';
+        utente.teamsTenantId = (u.tenant && u.tenant.id) || '';
+        utente.canale = 'teams';
+        return true;
+      }).catch(function () { return false; });
+      return Promise.race([init, timeout]);
+    }
+
+    var teamsPronto = leggiTeams();
+
+    Genesys('subscribe', 'Messenger.ready', function () {
+      teamsPronto.then(function (inTeams) {
+        Genesys('command', 'Database.set', { messaging: { customAttributes: utente } });
+        stato.textContent = inTeams
+          ? 'Aperto in Teams come ' + (utente.teamsDisplayName || utente.teamsUpn || 'utente sconosciuto')
+          : 'Aperto fuori da Teams (visitatore web)';
+        Genesys('command', 'Messenger.open', {}, function () {}, function () {});
+      });
+    });
+  </script>
+</body>
+</html>
