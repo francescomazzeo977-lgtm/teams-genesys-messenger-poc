@@ -1,16 +1,30 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="it" data-theme="default">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Assistenza Genesys - POC Teams</title>
+  <title>Assistenza clienti - Genesys Cloud</title>
   <style>
-    body { font-family: "Segoe UI", Arial, sans-serif; margin: 0; padding: 24px; background: #f5f5f5; color: #242424; }
-    h1 { font-size: 20px; margin: 0 0 8px; }
-    p { margin: 4px 0; font-size: 14px; }
-    #stato { margin-top: 16px; font-size: 12px; color: #616161; }
+    :root { --bg:#f5f5f5; --surface:#ffffff; --text:#242424; --muted:#616161; --border:#e0e0e0; --brand:#ff461a; --chip:#ebebeb; }
+    [data-theme="dark"] { --bg:#1f1f1f; --surface:#292929; --text:#ffffff; --muted:#adadad; --border:#3d3d3d; --chip:#3d3d3d; }
+    [data-theme="contrast"] { --bg:#000000; --surface:#000000; --text:#ffffff; --muted:#ffffff; --border:#ffffff; --chip:#000000; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI","Segoe UI Web (West European)",-apple-system,BlinkMacSystemFont,Roboto,"Helvetica Neue",sans-serif; font-size:14px; line-height:20px; }
+    header { display:flex; align-items:center; gap:12px; padding:12px 24px; background:var(--surface); border-bottom:1px solid var(--border); }
+    header img { width:32px; height:32px; border-radius:6px; }
+    .titolo { font-size:16px; font-weight:600; line-height:20px; }
+    .sotto { font-size:12px; color:var(--muted); line-height:16px; }
+    .utente { margin-left:auto; display:none; align-items:center; gap:8px; font-size:12px; color:var(--muted); }
+    .utente .sigla { width:28px; height:28px; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:12px; }
+    main { max-width:720px; margin:24px auto; padding:0 24px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:20px 24px; box-shadow:0 1px 2px rgba(0,0,0,.08); }
+    h1 { font-size:20px; line-height:28px; font-weight:600; margin:0 0 8px; }
+    p { margin:0 0 12px; color:var(--text); }
+    .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
+    .chip { background:var(--chip); border:1px solid var(--border); border-radius:16px; padding:4px 12px; font-size:12px; }
+    .nota { margin-top:16px; font-size:12px; color:var(--muted); }
   </style>
-  <!-- SDK JavaScript di Microsoft Teams: serve solo a leggere il contesto quando la pagina e' aperta dentro Teams -->
+  <!-- SDK JavaScript di Microsoft Teams: contesto utente e tema quando la pagina e' aperta dentro Teams -->
   <script src="https://res.cdn.office.net/teams-js/2.34.0/js/MicrosoftTeams.min.js" crossorigin="anonymous"></script>
   <!-- Genesys Cloud Messenger: deployment Test_Maz_Web_Message (org di laboratorio, prod-euw1) -->
   <script type="text/javascript" charset="utf-8">
@@ -27,15 +41,24 @@
   </script>
 </head>
 <body>
-  <h1>Assistenza</h1>
-  <p>Scrivi nella finestra di chat: ti risponde l'assistente virtuale e, se serve, un operatore.</p>
-  <div id="stato">Avvio...</div>
+  <header>
+    <img src="logo.png" alt="Genesys">
+    <div><div class="titolo">Assistenza clienti</div><div class="sotto">powered by Genesys Cloud</div></div>
+    <div class="utente" id="utente"><span class="sigla" id="sigla"></span><span id="nome"></span></div>
+  </header>
+  <main>
+    <div class="card">
+      <h1>Come possiamo aiutarla?</h1>
+      <p>Scriva nella finestra di chat in basso a destra: l'assistente virtuale risponde subito e, se serve, la mette in contatto con un operatore.</p>
+      <div class="chips"><span class="chip">Fornitura gas</span><span class="chip">Cessazione</span><span class="chip">Richiamo</span><span class="chip">Chat con un operatore</span></div>
+      <p class="nota">Dopo la chiamata o la chat potrà lasciare una breve valutazione sul servizio.</p>
+    </div>
+  </main>
   <script>
-    // POC: legge nome e UPN dell'utente dal contesto di Teams (dato dichiarato dal client, NON verificato)
-    // e li passa a Genesys come attributi personalizzati della conversazione.
-    var stato = document.getElementById('stato');
+    // POC: legge nome, UPN e tema dal contesto di Teams (dati dichiarati dal client, NON verificati) e li passa a Genesys come
+    // attributi personalizzati della conversazione. Fuori da Teams la pagina si comporta da visitatore web.
     var utente = { teamsDisplayName: '', teamsUpn: '', teamsUserId: '', teamsTenantId: '', canale: 'web' };
-
+    function tema(t) { document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : t === 'contrast' ? 'contrast' : 'default'); }
     function leggiTeams() {
       if (!window.microsoftTeams || !microsoftTeams.app) return Promise.resolve(false);
       var timeout = new Promise(function (r) { setTimeout(function () { r(false); }, 3000); });
@@ -46,19 +69,23 @@
         utente.teamsUserId = u.id || '';
         utente.teamsTenantId = (u.tenant && u.tenant.id) || '';
         utente.canale = 'teams';
+        tema(ctx && ctx.app && ctx.app.theme);
+        microsoftTeams.app.registerOnThemeChangeHandler(tema);
         return true;
       }).catch(function () { return false; });
       return Promise.race([init, timeout]);
     }
-
     var teamsPronto = leggiTeams();
-
+    teamsPronto.then(function (inTeams) {
+      if (!inTeams) return;
+      var nome = utente.teamsDisplayName || utente.teamsUpn; if (!nome) return;
+      document.getElementById('nome').textContent = nome;
+      document.getElementById('sigla').textContent = nome.split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase();
+      document.getElementById('utente').style.display = 'flex';
+    });
     Genesys('subscribe', 'Messenger.ready', function () {
-      teamsPronto.then(function (inTeams) {
+      teamsPronto.then(function () {
         Genesys('command', 'Database.set', { messaging: { customAttributes: utente } });
-        stato.textContent = inTeams
-          ? 'Aperto in Teams come ' + (utente.teamsDisplayName || utente.teamsUpn || 'utente sconosciuto')
-          : 'Aperto fuori da Teams (visitatore web)';
         Genesys('command', 'Messenger.open', {}, function () {}, function () {});
       });
     });
