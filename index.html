@@ -78,11 +78,19 @@
       document.getElementById('sigla').textContent = nome.split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase();
       document.getElementById('utente').style.display = 'flex';
     });
-    Genesys('subscribe', 'Messenger.ready', function () {
+    // Il Messenger svuota il Database quando la chat viene chiusa/pulita: gli attributi vanno riapplicati a ogni nuova conversazione.
+    function applicaAttributi(motivo) {
       teamsPronto.then(function () {
+        try { console.log('[tab] Database.set (' + motivo + ')', JSON.stringify(utente)); } catch (e) {}
         Genesys('command', 'Database.set', { messaging: { customAttributes: utente } });
-        Genesys('command', 'Messenger.open', {}, function () {}, function () {});
       });
+    }
+    Genesys('subscribe', 'Messenger.ready', function () {
+      applicaAttributi('Messenger.ready');
+      teamsPronto.then(function () { Genesys('command', 'Messenger.open', {}, function () {}, function () {}); });
+    });
+    ['MessagingService.conversationCleared', 'MessagingService.conversationCreated', 'MessagingService.conversationDisconnected', 'Conversations.started'].forEach(function (ev) {
+      try { Genesys('subscribe', ev, function () { console.log('[tab] evento ' + ev); applicaAttributi(ev); }); } catch (e) {}
     });
   </script>
 </body>
